@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WearDiary.Domain\WearDiary.Domain.csproj" />
+    <ProjectReference Include="..\..\src\WearDiary.Application\WearDiary.Application.csproj" />
+    <ProjectReference Include="..\..\src\WearDiary.Infrastructure\WearDiary.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\WearDiary.Api\WearDiary.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NetArchTest.Rules" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

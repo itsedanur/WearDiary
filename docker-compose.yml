@@ -1,0 +1,91 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: weardiary-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-weardiary_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-weardiary_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in local environment}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5439}:5432"
+    volumes:
+      - weardiary_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-weardiary_app} -d ${POSTGRES_DB:-weardiary_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    container_name: weardiary-azurite
+    restart: unless-stopped
+    command: >
+      azurite-blob
+      --blobHost 0.0.0.0
+      --blobPort 10000
+      --location /data
+      --loose
+    ports:
+      - "127.0.0.1:${AZURITE_BLOB_PORT:-10000}:10000"
+    volumes:
+      - weardiary_azurite_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "const net=require('net');const s=net.connect(10000,'127.0.0.1',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: weardiary-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  api:
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    container_name: weardiary-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-weardiary_dev};Username=${POSTGRES_USER:-weardiary_app};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in local environment}"
+      Storage__ConnectionString: "${DOCKER_STORAGE_CONNECTION_STRING:-UseDevelopmentStorage=true}"
+      Storage__ContainerName: "${STORAGE_CONTAINER_NAME:-weardiary-media-dev}"
+      Jwt__Issuer: "${JWT_ISSUER:-https://api.weardiary.local}"
+      Jwt__Audience: "${JWT_AUDIENCE:-weardiary-mobile}"
+      Jwt__SigningKey: "${JWT_SIGNING_KEY:-CHANGE_ME_AT_LEAST_32_CHARS_LOCAL_DEV_SIGNING_KEY}"
+      Jwt__AccessTokenMinutes: "${JWT_ACCESS_TOKEN_MINUTES:-15}"
+      Jwt__RefreshTokenDays: "${JWT_REFRESH_TOKEN_DAYS:-30}"
+      Email__SmtpHost: "mailpit"
+      Email__SmtpPort: "1025"
+      Email__UseSsl: "false"
+      Email__FromAddress: "no-reply@weardiary.local"
+      Email__FromName: "WearDiary"
+      OAuth__GoogleClientIds__0: "${OAUTH_GOOGLE_CLIENT_ID:-}"
+      OAuth__AppleClientIds__0: "${OAUTH_APPLE_CLIENT_ID:-}"
+      Cors__AllowedOrigins__0: "http://localhost:8081"
+      Cors__AllowedOrigins__1: "http://localhost:19006"
+    ports:
+      - "0.0.0.0:${API_HTTP_PORT:-5080}:8080"
+
+volumes:
+  weardiary_pgdata:
+    name: weardiary_pgdata
+  weardiary_azurite_data:
+    name: weardiary_azurite_data

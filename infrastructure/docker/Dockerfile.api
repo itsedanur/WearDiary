@@ -1,0 +1,33 @@
+# Multi-stage Dockerfile for WearDiary.Api (.NET 10 LTS)
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Restore using central package management and project manifests first for layer caching
+COPY global.json ./
+COPY backend/Directory.Build.props backend/Directory.Packages.props backend/WearDiary.sln ./backend/
+COPY backend/src/WearDiary.Domain/WearDiary.Domain.csproj ./backend/src/WearDiary.Domain/
+COPY backend/src/WearDiary.Application/WearDiary.Application.csproj ./backend/src/WearDiary.Application/
+COPY backend/src/WearDiary.Infrastructure/WearDiary.Infrastructure.csproj ./backend/src/WearDiary.Infrastructure/
+COPY backend/src/WearDiary.Api/WearDiary.Api.csproj ./backend/src/WearDiary.Api/
+
+RUN dotnet restore ./backend/src/WearDiary.Api/WearDiary.Api.csproj
+
+COPY backend/src/ ./backend/src/
+RUN dotnet publish ./backend/src/WearDiary.Api/WearDiary.Api.csproj \
+    --configuration Release \
+    --no-restore \
+    --output /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+
+ENV ASPNETCORE_URLS=http://+:8080
+
+COPY --from=build /app/publish ./
+
+# Run as built-in non-root app user (UID 1654 in official .NET 10 runtime image)
+USER $APP_UID
+
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "WearDiary.Api.dll"]
