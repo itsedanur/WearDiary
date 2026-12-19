@@ -11,6 +11,14 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) standardını 
 - Mobil korumalı rotalar, SecureStore, TR/EN formlar, altı adımlı onboarding ve hesap ekranları eklendi.
 - [Test sonuçları, ekran kayıtları ve yayın öncesi açık işler](PHASE2.md). Phase 3 başlamadı.
 
+### Phase 2 Final Quality Gate — 2026-12-19
+
+- ProviderButtons regresyonu düzeltildi (thenable RNTL render + gerçek Platform/env koşulu); mobil 7 suite/27 test yeşil.
+- Avatar upload belirsiz commit sonucunda yeni blob’lar korunur; concurrency conflict’te yeni blob cleanup + eski avatar korunur. Account deletion retry/idempotency/DB-save-failure senaryoları Application testleriyle kapsandı.
+- Docker API image yeniden build/recreate edildi (DB/volume korunarak); `/health/*`, `/api/v1/auth/providers`, OpenAPI doğrulandı.
+- Expo SDK 58 onaylı patch seti uygulandı; `expo-doctor` 20/20. Security audit: npm 20 moderate / 0 high-critical, NuGet vulnerable yok.
+- Simulator smoke (iPhone 16e): auth ekranları doğrulandı; `--/home` deep-link Unmatched Route verdi, gerçek route `(tabs)/index` olduğu için yanlış deep-link kullanımı olarak kaydedildi. Production release checklist ve risk kaydı güncellendi.
+
 ### Phase 1 — Foundation & Core Infrastructure (2026-12-16)
 - **Phase 1A (Technical Audit & Environment):** Phase 0 dokümanları denetlendi, monorepo yolları (`apps/mobile`, `backend/src/WearDiary.Api`, `infrastructure/`) ve gerçek registry sürümleri doğrulandı ([ADR-001](decisions/ADR-001-tech-stack-and-version-pinning.md)). Git repository (`main`) başlatıldı; `.gitignore`, `.gitattributes`, `.editorconfig`, `global.json` (`10.0.405`), `.nvmrc` (`24.14.1`) ve `.env.example` oluşturuldu.
 - **Phase 1B (Backend Foundation):** `.NET 10` Clean Architecture solution (`WearDiary.Domain`, `WearDiary.Application`, `WearDiary.Infrastructure`, `WearDiary.Api`) ve 4 test projesi oluşturuldu. `/health/live`, `/health/ready`, `/api/v1/system/version`, RFC 7807 `GlobalExceptionHandler`, `CorrelationIdMiddleware`, `SecurityHeadersMiddleware`, Serilog, Rate Limiting, CORS ve OpenAPI/Scalar (Dev/Staging) eklendi. `System.Text.Json 11.0.1` ile NuGet güvenlik açığı uyarıları (NU1903) giderildi.

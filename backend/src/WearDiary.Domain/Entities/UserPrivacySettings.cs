@@ -50,45 +50,50 @@ public sealed class UserPrivacySettings
             favoriteCollectionsVisibility, purchasePriceVisibility, personalNotesVisibility, peopleAndLocationsVisibility];
         if (levels.Any(level => level.HasValue && !Enum.IsDefined(level.Value)))
             throw new WearDiary.Domain.Exceptions.DomainException("privacy.invalid_visibility", "Invalid visibility.");
-        var restricted = false;
+        var changed = false;
 
         if (profileVisibility.HasValue)
         {
-            if (profileVisibility.Value < ProfileVisibility) restricted = true;
+            if (profileVisibility.Value != ProfileVisibility) changed = true;
             ProfileVisibility = profileVisibility.Value;
         }
         if (wardrobeVisibility.HasValue)
         {
-            if (wardrobeVisibility.Value < WardrobeVisibility) restricted = true;
+            if (wardrobeVisibility.Value != WardrobeVisibility) changed = true;
             WardrobeVisibility = wardrobeVisibility.Value;
         }
         if (outfitVisibility.HasValue)
         {
-            if (outfitVisibility.Value < OutfitVisibility) restricted = true;
+            if (outfitVisibility.Value != OutfitVisibility) changed = true;
             OutfitVisibility = outfitVisibility.Value;
         }
         if (styleDiaryVisibility.HasValue)
         {
+            if (styleDiaryVisibility.Value != StyleDiaryVisibility) changed = true;
             StyleDiaryVisibility = styleDiaryVisibility.Value;
         }
         if (favoriteCollectionsVisibility.HasValue)
         {
+            if (favoriteCollectionsVisibility.Value != FavoriteCollectionsVisibility) changed = true;
             FavoriteCollectionsVisibility = favoriteCollectionsVisibility.Value;
         }
         if (purchasePriceVisibility.HasValue)
         {
+            if (purchasePriceVisibility.Value != PurchasePriceVisibility) changed = true;
             PurchasePriceVisibility = purchasePriceVisibility.Value;
         }
         if (personalNotesVisibility.HasValue)
         {
+            if (personalNotesVisibility.Value != PersonalNotesVisibility) changed = true;
             PersonalNotesVisibility = personalNotesVisibility.Value;
         }
         if (peopleAndLocationsVisibility.HasValue)
         {
+            if (peopleAndLocationsVisibility.Value != PeopleAndLocationsVisibility) changed = true;
             PeopleAndLocationsVisibility = peopleAndLocationsVisibility.Value;
         }
 
-        if (restricted)
+        if (changed)
         {
             MediaAccessVersion++;
         }

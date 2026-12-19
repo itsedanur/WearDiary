@@ -33,6 +33,10 @@ public sealed class AuthService(
     private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan PasswordResetTtl = TimeSpan.FromHours(1);
 
+    public ProviderAvailability Providers() => new(
+        externalAuthVerifier.IsConfigured(ExternalAuthProvider.Google),
+        externalAuthVerifier.IsConfigured(ExternalAuthProvider.Apple));
+
     public async Task RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
         await registerValidator.ValidateAndThrowAppAsync(request, cancellationToken);

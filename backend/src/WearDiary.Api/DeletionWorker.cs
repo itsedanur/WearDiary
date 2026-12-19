@@ -10,11 +10,17 @@ internal sealed class DeletionWorker(IServiceScopeFactory scopes, ILogger<Deleti
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<UserAccountService>().ResumePendingDeletionsAsync(stoppingToken);
+                var accountService = scope.ServiceProvider.GetRequiredService<UserAccountService>();
+                await accountService.ResumePendingDeletionsAsync(stoppingToken);
+                logger.LogDebug("Account deletion worker cycle completed.");
             }
-            catch (Exception error) when (!stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                logger.LogError("Account erasure retry failed ({FailureType})", error.GetType().Name);
+                return;
+            }
+            catch (Exception error)
+            {
+                logger.LogError(error, "Account deletion worker cycle failed without exposing account data.");
             }
         }
     }

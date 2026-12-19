@@ -1,18 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Constants from 'expo-constants';
-import { AppText, AppButton } from '@/components/ui';
+import { AppText, AppButton, LoadingState } from '@/components/ui';
+import { apiRequest } from '@/services/apiClient';
 import { signIn } from '../api/session';
 import { errorKey } from './AccountForm';
 
-const enabled = Platform.OS !== 'web' && Constants.executionEnvironment !== 'storeClient';
-const apple = enabled && Platform.OS === 'ios' && process.env.EXPO_PUBLIC_APPLE_SIGN_IN === 'true';
-const google =
-  enabled &&
-  process.env.EXPO_PUBLIC_GOOGLE_WEB_ID &&
-  (Platform.OS === 'android' ||
-    (process.env.EXPO_PUBLIC_GOOGLE_IOS_ID && process.env.EXPO_PUBLIC_GOOGLE_IOS_SCHEME));
+type ProviderAvailability = { google: boolean; apple: boolean };
+
+function providerRuntime() {
+  const runtimeReady = Platform.OS !== 'web' && Constants.executionEnvironment !== 'storeClient';
+  const appleReady = runtimeReady && Platform.OS === 'ios' && process.env.EXPO_PUBLIC_APPLE_SIGN_IN === 'true';
+  const googleReady =
+    runtimeReady &&
+    !!process.env.EXPO_PUBLIC_GOOGLE_WEB_ID &&
+    (Platform.OS === 'android' ||
+      (!!process.env.EXPO_PUBLIC_GOOGLE_IOS_ID && !!process.env.EXPO_PUBLIC_GOOGLE_IOS_SCHEME));
+  return { appleReady, googleReady };
+}
 
 export function ProviderButtons({
   onProof,
@@ -20,10 +26,46 @@ export function ProviderButtons({
   onProof?: (proof: { provider: number; idToken: string; rawNonce?: string }) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
+  const { appleReady, googleReady } = providerRuntime();
   const [consent, set] = useState(false);
   const [busy, working] = useState(false);
   const [issue, report] = useState('');
-  if (!apple && !google) return onProof ? <AppText>{t('account.provider')}</AppText> : null;
+  const [availability, setAvailability] = useState<ProviderAvailability | null>(
+    appleReady || googleReady ? null : { google: false, apple: false },
+  );
+
+  useEffect(() => {
+    if (!appleReady && !googleReady) return;
+    let active = true;
+    void apiRequest<ProviderAvailability>('/api/v1/auth/providers')
+      .then((value) => {
+        if (active) setAvailability(value);
+      })
+      .catch((error) => {
+        if (active) {
+          setAvailability({ google: false, apple: false });
+          report(errorKey(error));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [appleReady, googleReady]);
+
+  const google = googleReady && availability?.google === true;
+  const apple = appleReady && availability?.apple === true;
+  const loading = (appleReady || googleReady) && availability === null;
+
+  if (!appleReady && !googleReady) return onProof ? <AppText>{t('account.provider')}</AppText> : null;
+  if (loading) return <LoadingState />;
+  if (!google && !apple)
+    return (
+      <View style={{ gap: 8 }}>
+        <AppText tone="secondary">{t('account.provider')}</AppText>
+        {!!issue && <AppText tone="error">{t('account.' + issue)}</AppText>}
+      </View>
+    );
+
   async function submit(
     payload: {
       idToken: string;

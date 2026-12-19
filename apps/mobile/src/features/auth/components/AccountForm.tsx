@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Switch, View } from 'react-native';
+import { Platform, Switch, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -62,6 +62,10 @@ export function AccountForm({
           'marketingConsent',
         ].includes(field);
         const secret = /password|confirm$/i.test(field);
+        const creatingPassword =
+          field === 'confirm' ||
+          field === 'newPassword' ||
+          (name === 'register' && field === 'password');
         const title = t('account.' + field);
         return (
           <Controller
@@ -91,27 +95,34 @@ export function AccountForm({
                   accessibilityLabel={title}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  secureTextEntry={secret}
-                  autoComplete={
-                    field === 'email'
-                      ? 'email'
-                      : field === 'emailOrUsername'
-                        ? 'username'
-                        : field === 'firstName'
-                          ? 'given-name'
-                          : field === 'lastName'
-                            ? 'family-name'
-                            : field === 'username'
-                              ? 'username'
-                              : field === 'confirm'
-                                ? 'off'
-                                : field === 'newPassword' ||
-                                    (name === 'register' && field === 'password')
-                                  ? 'new-password'
-                                  : secret
-                                    ? 'current-password'
-                                    : 'off'
-                  }
+                  secureTextEntry={secret || field === 'token'}
+                  testID={name + '-' + field}
+                  {...(field === 'token'
+                    ? { autoComplete: 'one-time-code' as const }
+                    : Platform.OS === 'ios' && secret
+                      ? {
+                          textContentType: creatingPassword
+                            ? ('newPassword' as const)
+                            : ('password' as const),
+                          passwordRules: creatingPassword
+                            ? 'minlength: 8; maxlength: 128; required: upper; required: lower; required: digit;'
+                            : undefined,
+                        }
+                      : {
+                          autoComplete: creatingPassword
+                            ? ('new-password' as const)
+                            : secret
+                              ? ('current-password' as const)
+                              : field === 'email'
+                                ? ('email' as const)
+                                : field === 'emailOrUsername' || field === 'username'
+                                  ? ('username' as const)
+                                  : field === 'firstName'
+                                    ? ('given-name' as const)
+                                    : field === 'lastName'
+                                      ? ('family-name' as const)
+                                      : ('off' as const),
+                        })}
                   returnKeyType="done"
                   keyboardType={field === 'email' ? 'email-address' : 'default'}
                   value={String(value ?? '')}

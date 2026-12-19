@@ -3,6 +3,8 @@ using WearDiary.Domain.Enums;
 
 namespace WearDiary.Application.Features.Auth;
 
+public sealed record ProviderAvailability(bool Google, bool Apple);
+
 public sealed record RegisterRequest(
     string Email,
     string Password,

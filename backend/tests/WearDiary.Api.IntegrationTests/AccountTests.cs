@@ -1,3 +1,6 @@
+using DotNet.Testcontainers.Builders;
+using SkiaSharp;
+using WearDiary.Infrastructure.Storage;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
@@ -45,6 +48,8 @@ public sealed class AccountTests(PostgreSqlTestFixture postgres) : IClassFixture
             builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = postgres.Container.GetConnectionString(),
+                ["OAuth:Google:ClientId"] = "",
+                ["OAuth:Apple:ClientId"] = "",
                 ["Jwt:SigningKey"] = key
             }));
             builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(inbox));
@@ -209,5 +214,98 @@ public sealed class AccountTests(PostgreSqlTestFixture postgres) : IClassFixture
         for (var i = 0; i < 10; i++)
             await client.PostAsJsonAsync(Auth + "login", new { });
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync(Auth + "login", new { })).StatusCode);
+    }
+    [Fact]
+    public async Task MissingProvidersStayUnavailable()
+    {
+        using var client = factory.CreateClient();
+        var flags = await client.GetFromJsonAsync<ProviderAvailability>(Auth + "providers");
+        Assert.Equal(new ProviderAvailability(false, false), flags);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await client.PostAsJsonAsync(Auth + "google", new { idToken = "not-a-real-token" })).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await client.PostAsJsonAsync(Auth + "apple", new { idToken = "not-a-real-token", rawNonce = "nonce" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task DisabledUserCannotLoginRefreshOrAccessExistingSession()
+    {
+        using var client = factory.CreateClient();
+        var login = await Create(client, "disableduser");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WearDiaryDbContext>();
+        var user = await db.Users.SingleAsync(u => u.Id == login.User.Id);
+        user.Disable(DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Me)).StatusCode);
+        var attempt = await client.PostAsJsonAsync(Auth + "login", new LoginRequest(user.Email, password));
+        Assert.Equal(HttpStatusCode.Forbidden, attempt.StatusCode);
+        var rotation = await client.PostAsJsonAsync(Auth + "refresh", new { login.RefreshToken });
+        Assert.Contains(rotation.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized });
+    }
+
+    [Fact]
+    public async Task AvatarRequiresLiveAuthorizationAndDeletionRemovesBothObjects()
+    {
+        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        await using var storage = new ContainerBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0")
+            .WithEnvironment("AZURITE_ACCOUNTS", "wdtest:" + key)
+            .WithCommand("azurite-blob", "--blobHost", "0.0.0.0", "--skipApiVersionCheck")
+            .WithPortBinding(10000, true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(10000)).Build();
+        await storage.StartAsync();
+        var connection = $"DefaultEndpointsProtocol=http;AccountName=wdtest;AccountKey={key};BlobEndpoint=http://{storage.Hostname}:{storage.GetMappedPublicPort(10000)}/wdtest;";
+        await using var mediaFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.PostConfigure<StorageOptions>(options =>
+            {
+                options.ConnectionString = connection;
+                options.ContainerName = "avatars";
+            })));
+        using var owner = mediaFactory.CreateClient();
+        using var viewer = mediaFactory.CreateClient();
+        using var guest = mediaFactory.CreateClient();
+        var first = await Create(owner, "avatarowner");
+        var second = await Create(viewer, "avatarviewer");
+        using var bitmap = new SKBitmap(96, 96);
+        bitmap.Erase(SKColors.Ivory);
+        using var image = bitmap.Encode(SKEncodedImageFormat.Png, 95);
+        using var content = new ByteArrayContent(image.ToArray());
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        (await owner.PostAsync(Me + "/avatar", content)).EnsureSuccessStatusCode();
+        async Task<string> Link() => (await owner.GetFromJsonAsync<JsonElement>(Me)).GetProperty("avatarUrl").GetString()!;
+        async Task SetPrivacy(int level) =>
+            (await owner.PatchAsJsonAsync(Me + "/privacy", new { profileVisibility = level })).EnsureSuccessStatusCode();
+        var original = await Link();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(original)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(original)).StatusCode);
+        foreach (var level in new[] { 1, 2, 0 })
+        {
+            await SetPrivacy(level);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(await Link())).StatusCode);
+        }
+        await SetPrivacy(3);
+        var shared = await Link();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(original)).StatusCode);
+        var readable = await viewer.GetAsync(shared);
+        Assert.True(readable.Headers.CacheControl?.NoStore);
+        readable.EnsureSuccessStatusCode();
+        var block = Users + second.User.Id + "/block";
+        (await owner.PostAsync(block, null)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(await Link())).StatusCode);
+        (await owner.DeleteAsync(block)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(shared)).StatusCode);
+        var current = await Link();
+        (await viewer.GetAsync(current)).EnsureSuccessStatusCode();
+        var blobs = new Azure.Storage.Blobs.BlobContainerClient(connection, "avatars");
+        Assert.Equal(2, blobs.GetBlobs().Count());
+        using var deletion = new HttpRequestMessage(HttpMethod.Delete, Me)
+        {
+            Content = JsonContent.Create(new { confirmationText = "DELETE", currentPassword = password })
+        };
+        (await owner.SendAsync(deletion)).EnsureSuccessStatusCode();
+        Assert.Empty(blobs.GetBlobs());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync(current)).StatusCode);
+        Assert.Contains((await viewer.GetAsync(current)).StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.PostAsJsonAsync(Auth + "refresh", new { first.RefreshToken })).StatusCode);
     }
 }

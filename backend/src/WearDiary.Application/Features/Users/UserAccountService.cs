@@ -183,20 +183,36 @@ public sealed class UserAccountService(
         var oldThumbKey = user.Profile.AvatarThumbnailStorageKey;
 
         await mediaStorage.UploadPrivateAsync(fullKey, processed.SanitizedFullImage, processed.ContentType, cancellationToken);
-        await mediaStorage.UploadPrivateAsync(thumbKey, processed.ThumbnailImage, processed.ContentType, cancellationToken);
-
-        user.Profile.SetAvatar(fullKey, thumbKey, utcNow);
-        user.PrivacySettings.BumpMediaAccessVersion(utcNow);
-        await userStore.SaveChangesAsync(cancellationToken);
-
-        if (!string.IsNullOrWhiteSpace(oldFullKey))
+        try
         {
-            await mediaStorage.DeleteIfExistsAsync(oldFullKey, cancellationToken);
+            await mediaStorage.UploadPrivateAsync(thumbKey, processed.ThumbnailImage, processed.ContentType, cancellationToken);
         }
-        if (!string.IsNullOrWhiteSpace(oldThumbKey))
+        catch
         {
-            await mediaStorage.DeleteIfExistsAsync(oldThumbKey, cancellationToken);
+            await TryDeleteMediaAsync(fullKey, cancellationToken);
+            throw;
         }
+
+        try
+        {
+            user.Profile.SetAvatar(fullKey, thumbKey, utcNow);
+            user.PrivacySettings.BumpMediaAccessVersion(utcNow);
+            await userStore.SaveChangesAsync(cancellationToken);
+        }
+        catch (ApplicationLayerException ex) when (ex.ErrorCode == AppErrorCode.Conflict)
+        {
+            await TryDeleteMediaAsync(fullKey, cancellationToken);
+            await TryDeleteMediaAsync(thumbKey, cancellationToken);
+            throw;
+        }
+        catch
+        {
+            // Belirsiz commit sonucu: yeni objeleri silme; DB commit olmuş olabilir.
+            throw;
+        }
+
+        await TryDeleteMediaAsync(oldFullKey, cancellationToken, skip: fullKey);
+        await TryDeleteMediaAsync(oldThumbKey, cancellationToken, skip: thumbKey);
 
         return new AvatarUploadResponse(
             BuildAvatarUrl(user, thumbnail: false)!,
@@ -211,6 +227,7 @@ public sealed class UserAccountService(
         var oldThumbKey = user.Profile.AvatarThumbnailStorageKey;
 
         user.Profile.ClearAvatar(clock.UtcNow);
+        user.PrivacySettings.BumpMediaAccessVersion(clock.UtcNow);
         await userStore.SaveChangesAsync(cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(oldFullKey))
@@ -440,6 +457,20 @@ public sealed class UserAccountService(
         user.CompleteDeletionAndAnonymize(now);
         request.Complete(now, "Phase 2 identity and profile erased. Referenced media removed.");
         await userStore.SaveChangesAsync(ct);
+    }
+
+    private async Task TryDeleteMediaAsync(string? key, CancellationToken cancellationToken, string? skip = null)
+    {
+        if (string.IsNullOrWhiteSpace(key) || (!string.IsNullOrWhiteSpace(skip) && string.Equals(key, skip, StringComparison.Ordinal)))
+            return;
+        try
+        {
+            await mediaStorage.DeleteIfExistsAsync(key, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Best-effort cleanup: never delete an active key, never throw after a new avatar is committed.
+        }
     }
 
     private async Task<User> LoadActiveUserOrThrowAsync(Guid userId, CancellationToken cancellationToken)

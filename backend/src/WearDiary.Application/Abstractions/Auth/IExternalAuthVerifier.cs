@@ -14,6 +14,7 @@ public sealed record VerifiedExternalIdentity(
 
 public interface IExternalAuthVerifier
 {
+    bool IsConfigured(ExternalAuthProvider provider);
     Task<VerifiedExternalIdentity> VerifyGoogleAsync(
         string idToken,
         CancellationToken cancellationToken);

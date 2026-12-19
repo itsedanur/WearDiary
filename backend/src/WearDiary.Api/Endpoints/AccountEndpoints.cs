@@ -17,6 +17,7 @@ public static class AccountEndpoints
         var api = app.MapGroup("/api/v{version:apiVersion}").WithApiVersionSet(versions)
             .MapToApiVersion(new ApiVersion(1, 0));
         var auth = api.MapGroup("/auth").WithTags("Authentication").RequireRateLimiting("Account");
+        auth.MapGet("/providers", (AuthService service) => service.Providers());
         auth.MapPost("/login", (AuthService service, LoginRequest body, CancellationToken ct) =>
             service.LoginAsync(body, ct));
         auth.MapPost("/refresh", (AuthService service, RefreshTokenRequest body, CancellationToken ct) =>

@@ -26,10 +26,26 @@ internal sealed class ProviderVerifier(IConfiguration config) : IExternalAuthVer
     public Task<VerifiedExternalIdentity> VerifyAppleAsync(string identityToken, string? rawNonce, CancellationToken cancellationToken) =>
         Verify(ExternalAuthProvider.Apple, identityToken, rawNonce, cancellationToken);
 
+    private string? ClientId(ExternalAuthProvider provider) =>
+        (config[$"OAuth:{provider}:ClientId"] ?? config[$"OAuth:{provider}ClientIds:0"])?.Trim();
+
+    public bool IsConfigured(ExternalAuthProvider provider)
+    {
+        var id = ClientId(provider);
+        if (string.IsNullOrEmpty(id) || id.Contains("CHANGE_ME", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("REPLACE", StringComparison.OrdinalIgnoreCase)) return false;
+        return provider switch
+        {
+            ExternalAuthProvider.Google => id.EndsWith(".apps.googleusercontent.com", StringComparison.Ordinal),
+            ExternalAuthProvider.Apple => id.Contains('.') && !id.Any(char.IsWhiteSpace),
+            _ => false
+        };
+    }
+
     private async Task<VerifiedExternalIdentity> Verify(ExternalAuthProvider provider, string token, string? nonce, CancellationToken ct)
     {
-        var client = config[$"OAuth:{provider}:ClientId"] ?? config[$"OAuth:{provider}ClientIds:0"];
-        if (string.IsNullOrWhiteSpace(client) || client.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+        var client = ClientId(provider);
+        if (!IsConfigured(provider))
             throw new ApplicationLayerException(AppErrorCode.ServiceUnavailable, "auth.provider_unavailable", "Provider unavailable.");
         var isApple = provider == ExternalAuthProvider.Apple;
         var manager = isApple ? apple : google;

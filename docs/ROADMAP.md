@@ -10,7 +10,7 @@ Bu yol haritası, tüm uygulamayı tek seferde kodlamak yerine her modülü kü�
 | --- | --- | --- | --- |
 | **Phase 0** | Analiz, Mimari & Dokümantasyon | Gereksinim analizi, PRD, ER diyagramı, API taslağı, güvenlik/gizlilik modeli, ADR'ler | **Tamamlandı** |
 | **Phase 1** | Foundation & Core Infrastructure | Repo iskeleti (`apps/mobile` + `backend/`), Docker Compose (PostgreSQL 18 + Azurite 3.38.0), CI pipeline, Design System (19 UI bileşeni), TR/EN i18n, Health/Version API, iOS Simulator canlı önizleme | **Tamamlandı** |
-| **Phase 2** | Auth, Users, Privacy Core & Onboarding | E-posta kayıt/doğrulama, JWT + Refresh Token Rotation, Google & Apple OAuth, SecureStore, profil, gizlilik ayarları, onboarding akışı, hesap silme & veri export altyapısı | [Uygulandı, çıkış kontrolleri açık](PHASE2.md) |
+| **Phase 2** | Auth, Users, Privacy Core & Onboarding | E-posta kayıt/doğrulama, JWT + Refresh Token Rotation, Google & Apple OAuth, SecureStore, profil, gizlilik ayarları, onboarding akışı, hesap silme & veri export altyapısı | [Development tamamlandı (quality gate geçti); manuel simulator + production blocker'lar açık](PHASE2.md) |
 | **Phase 3** | Digital Wardrobe & Media Pipeline | Kıyafet CRUD, EXIF GPS temizleme, object storage upload + yetkili erişim, thumbnail üretimi, 10 kategori / 7 durum, çoklu filtreleme | Beklemede |
 | **Phase 4** | Outfit Studio | Canvas bileşeni (Reanimated + Gesture Handler), drag/drop/scale/rotate/z-index/background, layout JSON kalıcılığı, kopyalama, görsel dışa aktarma | Beklemede |
 | **Phase 5** | Style Diary & Outfit Planner | Günlük CRUD, takvim/haftalık/liste görünümleri, arama, planlama CRUD, idempotent "giyildi" dönüşümü, giyilme sayısı senkronizasyonu, yerel bildirim/push hatırlatıcılar | Beklemede |

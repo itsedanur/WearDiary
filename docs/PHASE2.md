@@ -1,6 +1,8 @@
 # WearDiary · Phase 2 doğrulama raporu
 
-16 Aralık 2026 · Yerel geliştirme · Yayın onayı verilmedi
+16 Aralık 2026 · Yerel geliştirme · **Development tamamlandı (quality gate geçti, 19 Aralık 2026)** · Yayın/production onayı verilmedi
+
+> **Kapanış notu:** Phase 2 development açısından tamamlandı. Manuel simulator UI doğrulaması ve production release blocker maddeleri kapatılmadı; ayrı takiptedir (`docs/RELEASE_CHECKLIST.md`, `docs/SECURITY_RISK_REGISTER.md`).
 
 ## Kapsam ve dosyalar
 
@@ -32,9 +34,13 @@ Depoda başlangıç commit’i yok. Aşağıdaki envanter bu çalışma sırası
 
 ## Doğrulama
 
-Release derlemesi sıfır hata ve uyarı ile tamamlandı. Başlangıçta Azure adaptörü ve test sınıflarındaki üç eksik metot, ardından eksik DI kayıtları düzeltildi. Domain 16, Application 5, Infrastructure 2, API 15 olmak üzere 38 test geçti. Testcontainers ayrı PostgreSQL üzerinde çalıştı. E-posta teslimi entegrasyon testlerinde test gelen kutusu, canlı kontrolde gerçek Mailpit kullanılarak doğrulandı. Geçersiz dosya ve EXIF testi sentetik örnekle yapıldı.
+Release derlemesi (`dotnet build -c Release`) sıfır hata ve uyarı ile tamamlandı. `dotnet test backend/WearDiary.sln -c Release` sonucu: Domain 16, Application 13, Infrastructure 2, API Integration 18 olmak üzere **49 test geçti**. Testcontainers ayrı PostgreSQL üzerinde çalıştı; e-posta teslimi test gelen kutusu/Mailpit ile doğrulandı.
 
-Mobilde 6 pakette 22 Jest testi, lint, strict TypeScript ve Expo Doctor 20/20 geçti. Expo iOS, Android ve web dışa aktarımları başarılı. İmzalı mağaza paketleri üretilmedi. NuGet taraması bilinen açık bildirmedi. npm audit --omit=dev 20 orta düzey bulgu, sıfır yüksek ve kritik bulgu bildirdi. Expo, Jest, glob ve minimatch bağımlılık zinciri sürüm uyumluluğu korunarak ayrıca değerlendirilmeli.
+Mobilde 7 suite / 27 Jest testi (`--runInBand`), `tsc --noEmit`, `eslint` ve Expo Doctor 20/20 geçti. `npx expo export --platform all` ile iOS/Android/web bundle üretildi. İmzalı mağaza paketleri üretilmedi.
+
+NuGet vulnerable taraması temiz. `npm audit --omit=dev` 20 moderate / 0 high / 0 critical bildirdi; bulgular Expo/Jest/glob/minimatch zincirindedir ve onaysız update yapılmadı (`docs/SECURITY_RISK_REGISTER.md`).
+
+iPhone 16e (iOS 26.1, Expo Go) simulator smoke: welcome/login/register/verify/forgot/reset ekranları açıldı ve screenshot alındı (`docs/screenshots/phase2/`). Yanlış deep-link `--/home` Unmatched Route verdi; gerçek home route `(tabs)/index` olduğu için bu navigation implementasyon hatası değil, test deep-link hatası olarak kaydedildi. Gerçek UI form girişiyle login/onboarding/home geçişi manuel doğrulama adımı olarak bırakıldı; aynı akış yerel API + Mailpit ile geçici kullanıcı üzerinden doğrulandı.
 
 Yerel HTTP üzerinden sentetik kullanıcı kaydı, Mailpit doğrulaması, giriş, yenileme, profil okuma, gerçek PNG yükleme, korumalı JPEG thumbnail okuma, avatar kaldırma ve çıkış denendi. iPhone 16e üzerinde Expo Go ile giriş, onboarding, Home, yeniden açılış ve profil/ayar navigasyonu gözlemlendi. Xcode UI testi geçici yerel test projesinde çalıştı. Görüntüler sentetik hesaba aittir. Ekran görüntüsü, o ekrandaki tüm eylemlerin test edildiğini göstermez.
 

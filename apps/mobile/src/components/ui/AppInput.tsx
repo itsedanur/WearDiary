@@ -27,6 +27,8 @@ export function AppInput({
   editable,
   accessibilityLabel,
   containerStyle,
+  onBlur,
+  onFocus,
   ...rest
 }: AppInputProps): React.JSX.Element {
   const { colors, radii, spacing, typography } = useAppTheme();
@@ -52,11 +54,11 @@ export function AppInput({
         placeholderTextColor={colors.textSecondary}
         onFocus={(event) => {
           setIsFocused(true);
-          rest.onFocus?.(event);
+          onFocus?.(event);
         }}
         onBlur={(event) => {
           setIsFocused(false);
-          rest.onBlur?.(event);
+          onBlur?.(event);
         }}
         style={[
           styles.input,

@@ -142,6 +142,10 @@ internal sealed class EfUserStore(WearDiaryDbContext db) : IUserStore
         {
             await db.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ApplicationLayerException(AppErrorCode.Conflict, "user.concurrent_change", "Reload before retrying.");
+        }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             throw new ApplicationLayerException(AppErrorCode.Conflict, "user.conflict", "A conflicting unique record already exists.");

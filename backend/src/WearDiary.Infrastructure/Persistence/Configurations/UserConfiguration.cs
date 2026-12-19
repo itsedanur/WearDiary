@@ -100,6 +100,7 @@ internal sealed class UserPrivacySettingsConfiguration : IEntityTypeConfiguratio
         builder.ToTable("user_privacy_settings");
         builder.HasKey(x => x.UserId);
 
+        builder.Property(x => x.MediaAccessVersion).IsConcurrencyToken();
         builder.Property(x => x.ProfileVisibility).HasConversion<string>().HasMaxLength(24).IsRequired();
         builder.Property(x => x.WardrobeVisibility).HasConversion<string>().HasMaxLength(24).IsRequired();
         builder.Property(x => x.OutfitVisibility).HasConversion<string>().HasMaxLength(24).IsRequired();
